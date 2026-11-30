@@ -1,0 +1,17 @@
+{
+  "name": "Simulateur Arduino STI2D",
+  "short_name": "Simu Arduino",
+  "description": "Simulateur Arduino Uno pour la STI2D : le code et le montage se comportent comme sur une vraie carte.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f3f5f9",
+  "theme_color": "#1d5fc4",
+  "icons": [
+    { "src": "icones/icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icones/icone-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icones/icone-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
