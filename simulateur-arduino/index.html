@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d5fc4">
+<meta name="description" content="Simulateur Arduino Uno pour la STI2D : code Arduino, montage, et comportement réel des composants.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icones/icone-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Simulateur Arduino">
+<title>Simulateur Arduino</title>
+<!--
+  Simulateur Arduino STI2D
+  Application autonome : aucune connexion Internet, aucune donnée envoyée.
+  Ouvrir ce fichier dans un navigateur suffit (Chrome, Firefox, Edge, Safari).
+  Le code, le câblage et les réglages restent dans le navigateur (localStorage).
+-->
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="barre">
+  <div class="logo">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#1d5fc4"/><rect x="10" y="16" width="44" height="32" rx="5" fill="#0f6f8f" stroke="#fff" stroke-width="2.5"/><circle cx="25" cy="32" r="6.5" fill="none" stroke="#fff" stroke-width="3"/><circle cx="39" cy="32" r="6.5" fill="none" stroke="#fff" stroke-width="3"/><path d="M22 32h6M36 32h6M39 29v6" stroke="#fff" stroke-width="2.5"/></svg>
+    <span>Simulateur Arduino <small>STI2D</small></span>
+  </div>
+  <select id="choixProjet" aria-label="Projet"></select>
+  <div class="actions">
+    <button id="btnTeleverser" class="btn" title="Compiler et lancer le programme (Ctrl+Entrée)">▶ Téléverser</button>
+    <button id="btnPause" class="btn secondaire" disabled>⏸ Pause</button>
+    <button id="btnStop" class="btn secondaire" disabled title="Couper l'alimentation de la carte">⏹ Débrancher</button>
+  </div>
+  <label class="vitesse">Vitesse
+    <select id="vitesse"><option value="0.1">× 0,1</option><option value="0.25">× 0,25</option><option value="0.5">× 0,5</option><option value="1" selected>× 1</option><option value="2">× 2</option><option value="5">× 5</option><option value="10">× 10</option></select>
+  </label>
+  <label class="bascule" title="Mode réaliste : les composants se comportent comme les vrais (rebonds, bruit, module de pluie actif à LOW, horloge non réglée…). Décoché : simulation idéale, comme un simulateur simplifié.">
+    <input type="checkbox" id="modeReel" checked><span></span><b id="libMode">Mode réaliste</b>
+  </label>
+  <span id="horloge" class="horloge">carte débranchée</span>
+  <span class="espace"></span>
+  <button id="btnAide" class="btn discret" title="Aide">?</button>
+  <button id="btnMenu" class="btn discret" aria-haspopup="true" aria-expanded="false" title="Menu">☰</button>
+  <div id="menu" class="menu cache" role="menu">
+    <button data-action="importer">📂 Ouvrir un fichier .ino…</button>
+    <button data-action="exporter">💾 Télécharger le programme (.ino)</button>
+    <hr>
+    <button data-action="origine">↺ Rétablir le projet de la fiche (code + câblage)</button>
+    <hr>
+    <button data-action="son">🔊 Son</button>
+    <button data-action="theme">🌓 Thème</button>
+  </div>
+  <input type="file" id="fichierIno" accept=".ino,.cpp,.c,.h,.txt" class="cache">
+</header>
+
+<main class="plan">
+  <section class="zone-code" aria-label="Programme">
+    <div class="entete-zone">
+      <span class="titre-zone">Programme <small id="nomFichier"></small><span id="etiquetteVersion" class="etiquette-version"></span></span>
+      <div class="rangee">
+        <button id="btnCodeOrigine" class="btn mini secondaire" title="Recharger le code tel qu'il est donné sur la fiche du projet">Code de la fiche</button>
+        <button id="btnCodeCorrige" class="btn mini secondaire" title="Charger une version qui fonctionne sur un vrai montage">Code corrigé</button>
+        <button id="btnVerifier" class="btn mini secondaire" title="Compiler sans lancer">✓ Vérifier</button>
+      </div>
+    </div>
+    <div class="editeur">
+      <div class="gouttiere" id="gouttiere" aria-hidden="true"></div>
+      <div class="zone-texte">
+        <div class="surligne-ligne" id="ligneErreur"></div>
+        <div class="surligne-ligne" id="ligneExec"></div>
+        <pre class="coloration" id="coloration" aria-hidden="true"></pre>
+        <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="Code Arduino"></textarea>
+      </div>
+    </div>
+    <div class="bas">
+      <div class="onglets petits" role="tablist">
+        <button data-bas="sortie" class="actif" role="tab">Sortie</button>
+        <button data-bas="serie" role="tab">Moniteur série <span id="pastilleSerie" class="pastille"></span></button>
+      </div>
+      <div id="bas-sortie" class="panneau-bas"><div id="sortie" class="sortie" aria-live="polite"></div></div>
+      <div id="bas-serie" class="panneau-bas cache">
+        <div class="rangee serie-outils">
+          <input type="text" id="serieEntree" placeholder="Texte à envoyer à l'Arduino…" aria-label="Texte à envoyer">
+          <select id="serieFin" title="Fin de ligne"><option value="">Pas de fin de ligne</option><option value="\n" selected>Nouvelle ligne</option><option value="\r">Retour chariot</option><option value="\r\n">NL et CR</option></select>
+          <button id="serieEnvoyer" class="btn mini secondaire">Envoyer</button>
+          <select id="serieBaud" title="Vitesse du moniteur série"><option>300</option><option>1200</option><option>2400</option><option>4800</option><option selected>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select>
+          <label class="petit"><input type="checkbox" id="serieDefil" checked> défilement</label>
+          <button id="serieEffacer" class="btn mini discret">Effacer</button>
+        </div>
+        <pre id="serie" class="serie"></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="zone-montage" aria-label="Montage">
+    <div class="onglets" role="tablist">
+      <button data-onglet="montage" class="actif" role="tab">Montage</button>
+      <button data-onglet="cablage" role="tab">Câblage</button>
+      <button data-onglet="diag" role="tab">Réel / simulation <span id="pastilleDiag" class="pastille"></span></button>
+      <button data-onglet="fiche" role="tab">Fiche projet</button>
+    </div>
+    <div id="onglet-montage" class="panneau">
+      <div id="bandeauMontage"></div>
+      <div class="montage" id="montage">
+        <svg class="fils" id="fils" aria-hidden="true"></svg>
+        <div class="carte-arduino" id="carteArduino"></div>
+        <div class="composants" id="composants"></div>
+      </div>
+    </div>
+    <div class="pied-montage" id="piedMontage">
+      <span class="conso" id="conso"></span>
+      <label><input type="checkbox" id="voirFils" checked> afficher les fils</label>
+      <span class="legende"><i style="background:#e03131"></i>5V<i style="background:var(--fil-gnd)"></i>GND<i style="background:#f08c00"></i>3V3<i style="background:#1c7ed6"></i>signaux</span>
+      <span>Survolez une broche de la carte pour voir son état.</span>
+    </div>
+    <div id="onglet-cablage" class="panneau cache"></div>
+    <div id="onglet-diag" class="panneau cache"></div>
+    <div id="onglet-fiche" class="panneau cache"></div>
+  </section>
+</main>
+
+<dialog id="aide">
+  <h2>Simulateur Arduino STI2D</h2>
+  <p>Ce simulateur exécute votre programme Arduino comme un vrai Arduino Uno, et fait réagir les composants <b>comme les vrais</b>. Il signale tout ce qui marcherait dans une simulation idéale mais pas sur le montage réel.</p>
+  <ol>
+    <li>Choisissez un projet en haut. Le code de la fiche et son câblage sont chargés.</li>
+    <li>Cliquez sur <b>▶ Téléverser</b> : le code est compilé (erreurs en français, avec la ligne), puis il s'exécute.</li>
+    <li>Agissez sur les composants (boutons, curseurs de distance, de pluie, de son…) dans l'onglet <b>Montage</b>.</li>
+    <li>L'onglet <b>Réel / simulation</b> liste ce qui ne fonctionnerait pas sur la vraie carte, avec la solution.</li>
+    <li>Le bouton <b>Mode réaliste</b> permet de comparer avec une simulation idéale (celle d'un simulateur simplifié).</li>
+    <li><b>Câblage</b> : changez les fils, ajoutez ou retirez des composants. Le code et le câblage sont gardés dans le navigateur.</li>
+    <li>Menu ☰ : télécharger le programme en .ino pour l'ouvrir dans l'IDE Arduino et le téléverser sur la vraie carte.</li>
+  </ol>
+  <p class="petit">Ce qui est simulé fidèlement : int sur 16 bits (débordements), float à 2 décimales dans print(), temps réel (delay, millis), texte coupé à 16 colonnes et accents en caractères japonais sur l'écran LCD, adresse I2C, rebonds des boutons, entrées « en l'air », bruit des capteurs, tolérance des résistances, tension USB ≠ 5,00 V, capteurs actifs à LOW, lenteur du HX711 et du DHT11, horloge DS3231 non réglée…</p>
+  <p><button class="btn" onclick="this.closest('dialog').close()">Fermer</button></p>
+</dialog>
+
+<script src="js/langage.js"></script>
+<script src="js/machine.js"></script>
+<script src="js/composants.js"></script>
+<script src="js/projets.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
